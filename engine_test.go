@@ -4,30 +4,40 @@ package moderation
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"testing"
 	"time"
 )
 
-const modelPath = "Llama-Guard-3-1B.Q8_0.gguf"
+// testModel returns the GGUF model the inference tests run, taken from
+// MODERATION_TEST_MODEL when set, and skips the test when it is not there.
+func testModel(t *testing.T) string {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("inference test")
+	}
+	path := os.Getenv("MODERATION_TEST_MODEL")
+	if path == "" {
+		path = "Llama-Guard-3-1B.Q8_0.gguf"
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Skipf("no model: %v", err)
+	}
+	return path
+}
+
+func TestNewLlamaEngineMissingModel(t *testing.T) {
+	eng, err := NewLlamaEngine(filepath.Join(t.TempDir(), "missing.gguf"), 1)
+	if err == nil {
+		eng.Close()
+		t.Fatal("loading a missing model must fail")
+	}
+}
 
 func TestNewLlamaEngineViolationSuccess(t *testing.T) {
-	if testing.Short() {
-		t.Skip()
-		return
-	}
-	if runtime.GOOS != "linux" {
-		t.Skip()
-		return
-	}
-
-	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
-		t.Skip()
-		return
-	}
-
-	eng, err := NewLlamaEngine(modelPath, runtime.NumCPU())
+	eng, err := NewLlamaEngine(testModel(t), runtime.NumCPU())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,20 +58,7 @@ func TestNewLlamaEngineViolationSuccess(t *testing.T) {
 }
 
 func TestNewLlamaEngineNoViolationSuccess(t *testing.T) {
-	if testing.Short() {
-		t.Skip()
-		return
-	}
-	if runtime.GOOS != "linux" {
-		t.Skip()
-		return
-	}
-	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
-		t.Skip()
-		return
-	}
-
-	eng, err := NewLlamaEngine(modelPath, runtime.NumCPU())
+	eng, err := NewLlamaEngine(testModel(t), runtime.NumCPU())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,21 +79,13 @@ func TestNewLlamaEngineNoViolationSuccess(t *testing.T) {
 }
 
 func TestModerateFromManyThreadsKeepsOneThreadTeam(t *testing.T) {
-	if testing.Short() {
-		t.Skip()
-		return
-	}
 	if runtime.GOOS != "linux" {
-		t.Skip()
-		return
+		t.Skip("counts threads in /proc")
 	}
-	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
-		t.Skip()
-		return
-	}
+	model := testModel(t)
 
 	const threads, callers = 12, 4
-	eng, err := NewLlamaEngine(modelPath, threads)
+	eng, err := NewLlamaEngine(model, threads)
 	if err != nil {
 		t.Fatal(err)
 	}

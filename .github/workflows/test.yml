@@ -1,0 +1,87 @@
+name: Test
+
+# Builds and runs the llama tests against the committed native/lib archives on
+# every platform they exist for, inference included.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  LLAMA_GO: github.com/tcpipuk/llama-go@v0.0.0-20260511172544-0690ee1ff408
+  LOGRUS: github.com/sirupsen/logrus@v1.10.2
+  MODEL_URL: https://huggingface.co/QuantFactory/Llama-Guard-3-1B-GGUF/resolve/main/Llama-Guard-3-1B.Q4_K_M.gguf
+  MODEL_SHA256: cbc0dba2676b77ff3a69b0ed359f1b99710d7083dffcab8018187cb7090bd777
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            os: ubuntu-24.04
+            tags: llama
+          - platform: linux/arm64
+            os: ubuntu-24.04-arm
+            tags: llama
+          - platform: darwin/arm64
+            os: macos-15
+            tags: llama,shared_lib
+            cxxflags: -std=c++17
+          - platform: darwin/amd64
+            os: macos-15-intel
+            tags: llama,shared_lib
+            cxxflags: -std=c++17
+          - platform: windows/amd64
+            os: windows-2025
+            tags: llama
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.3"
+          cache: false
+
+      - name: Use MSYS2 mingw-w64 GCC
+        if: runner.os == 'Windows'
+        run: |
+          C:/msys64/usr/bin/pacman.exe -S --noconfirm --needed mingw-w64-x86_64-gcc
+          echo "C:/msys64/mingw64/bin" >> "$GITHUB_PATH"
+
+      # go.mod is not committed: the package builds inside the warpnet module.
+      - name: Create go.mod
+        run: |
+          go mod init github.com/Warp-net/warpnet/core/moderation
+          go get "$LLAMA_GO" "$LOGRUS"
+          go mod tidy
+
+      - uses: actions/cache@v4
+        id: model
+        with:
+          path: model
+          key: llama-guard-3-1b-q4km-${{ env.MODEL_SHA256 }}
+
+      - name: Download model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p model
+          curl -fsSL --retry 3 -o model/model.gguf "$MODEL_URL"
+          echo "$MODEL_SHA256  model/model.gguf" | shasum -a 256 -c -
+
+      - name: Test
+        env:
+          CGO_ENABLED: "1"
+          CGO_CXXFLAGS: ${{ matrix.cxxflags }}
+          MODERATION_TEST_MODEL: ${{ github.workspace }}/model/model.gguf
+        run: |
+          [ "$(go env GOOS)/$(go env GOARCH)" = "${{ matrix.platform }}" ]
+          go vet -tags "${{ matrix.tags }}" .
+          go test -tags "${{ matrix.tags }}" -count=1 -v .
