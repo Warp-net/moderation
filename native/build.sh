@@ -5,6 +5,10 @@
 #   native/build.sh all
 #   native/build.sh linux/amd64 darwin/arm64 ...
 #
+# linux/arm64/v8 is the armv8.0 baseline that Go links by default (GOARM64
+# v8.0) and goes to native/lib/linux_arm64_v8; linux/arm64 is the armv8.2
+# build that GOARM64=v8.2 and up link.
+#
 # linux/* and windows/* are built inside Docker from native/Dockerfile (Debian
 # trixie, GCC 14), so they need only Docker; another architecture than the
 # host's runs under Docker's emulation. darwin/* are built on the macOS host
@@ -25,7 +29,7 @@ LLAMA_GO_COMMIT=391ea6a57a92773c8f76cda716d3a554d99d1ac3
 # llama.cpp b9106, the submodule commit of LLAMA_GO_COMMIT.
 LLAMA_CPP_COMMIT=dd9280a6643d2c4931df7c9246b2f344c0a0513a
 
-ALL_TARGETS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"
+ALL_TARGETS="linux/amd64 linux/arm64 linux/arm64/v8 darwin/amd64 darwin/arm64 windows/amd64"
 IMAGE=moderation-native-build
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,6 +39,8 @@ cache=${MODERATION_NATIVE_CACHE:-$here/.cache}
 X86_FLAGS="-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX_VNNI=OFF -DGGML_AVX512=OFF"
 # Neoverse N1 / Cortex-A76 class arm64: Graviton2+, Ampere Altra, Raspberry Pi 5.
 LINUX_ARM64_ARCH=armv8.2-a+dotprod+fp16
+# Any arm64: Cortex-A53/A72 class, Raspberry Pi 3 and 4.
+LINUX_ARM64_V8_ARCH=armv8-a
 
 # build_tree compiles a prepared llama-go checkout ($2) for one target ($1)
 # with the toolchain of the current machine and copies the archives to $3.
@@ -51,6 +57,9 @@ build_tree() {
 		;;
 	linux/arm64)
 		cmake_args="$cmake_args -DGGML_CPU_ARM_ARCH=$LINUX_ARM64_ARCH"
+		;;
+	linux/arm64/v8)
+		cmake_args="$cmake_args -DGGML_CPU_ARM_ARCH=$LINUX_ARM64_V8_ARCH"
 		;;
 	darwin/amd64 | darwin/arm64)
 		osx_arch=${target#darwin/}
@@ -161,7 +170,7 @@ prepare_tree() {
 
 build_target() {
 	local target=$1
-	local name=${target/\//_}
+	local name=${target//\//_}
 	local tree=$cache/work/$name
 	local out=$here/lib/$name
 

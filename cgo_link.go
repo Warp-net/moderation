@@ -15,11 +15,17 @@ package moderation
 // on top: llama-go's shared_lib flags (see cgo_darwin.go) leave out
 // libllama-common-base, and ggml-cpu calls into Accelerate.
 //
+// linux/arm64 follows GOARM64: the default v8.0 links the armv8.0 baseline in
+// linux_arm64_v8, which runs on any arm64 (Raspberry Pi 4 included); v8.2 and
+// up link linux_arm64, whose dotprod/fp16 kernels raise SIGILL on CPUs older
+// than Cortex-A76.
+//
 // Linkage is static (.a archives), so nothing from llama.cpp is required at
 // runtime.
 
 // #cgo linux,amd64 LDFLAGS: -L${SRCDIR}/native/lib/linux_amd64
-// #cgo linux,arm64 LDFLAGS: -L${SRCDIR}/native/lib/linux_arm64
+// #cgo linux,arm64,arm64.v8.2 LDFLAGS: -L${SRCDIR}/native/lib/linux_arm64
+// #cgo linux,arm64,!arm64.v8.2 LDFLAGS: -L${SRCDIR}/native/lib/linux_arm64_v8
 // #cgo darwin,amd64 LDFLAGS: -L${SRCDIR}/native/lib/darwin_amd64
 // #cgo darwin,arm64 LDFLAGS: -L${SRCDIR}/native/lib/darwin_arm64
 // #cgo darwin LDFLAGS: -lllama-common-base -framework Accelerate

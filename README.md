@@ -14,7 +14,8 @@ Written in Go (with cgo), licensed under the AGPL-v3.
 | Platform | CPU baseline | Build |
 |---|---|---|
 | linux/amd64 | x86-64 with AVX2, FMA, F16C (Haswell+) | `go build -tags llama` |
-| linux/arm64 | armv8.2-a + dotprod + fp16 (Graviton2+, Ampere Altra, Cortex-A76+, Raspberry Pi 5) | `go build -tags llama` |
+| linux/arm64 | armv8-a, any arm64 (Cortex-A53/A72, Raspberry Pi 3 and 4) | `go build -tags llama` |
+| linux/arm64 | armv8.2-a + dotprod + fp16 (Graviton2+, Ampere Altra, Cortex-A76+, Raspberry Pi 5) | `GOARM64=v8.2 go build -tags llama` |
 | darwin/arm64 | Apple M1+ | `CGO_CXXFLAGS=-std=c++17 go build -tags llama,shared_lib` |
 | darwin/amd64 | x86-64 with AVX2 | `CGO_CXXFLAGS=-std=c++17 go build -tags llama,shared_lib` |
 | windows/amd64 | x86-64 with AVX2 | `go build -tags llama` with mingw-w64 GCC (MSYS2) |
@@ -29,7 +30,7 @@ macOS needs the extra flags because the pinned llama-go only has GNU ld link fla
 
 ```sh
 native/build.sh all                       # every platform
-native/build.sh linux/arm64 darwin/arm64  # or some of them
+native/build.sh linux/arm64/v8 darwin/arm64  # or some of them
 ```
 
 Linux and Windows targets build in Docker from `native/Dockerfile`, so they need only Docker; macOS targets build on a Mac with the Xcode command line tools and cmake. The linux/amd64 recipe reproduces the committed archives byte for byte.
